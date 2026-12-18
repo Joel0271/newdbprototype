@@ -76,6 +76,53 @@ body {
     color: #9ca3af;
 }
 
+.dashboard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.dashboard-header .section-title {
+    margin-bottom: 0;
+}
+
+.time-controls {
+    display: flex;
+    gap: 8px;
+}
+
+.time-btn {
+    background: #151a24;
+    color: #9ca3af;
+    border: 1px solid #293142;
+    padding: 9px 18px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: 0.2s;
+}
+
+.time-btn:hover {
+    border-color: #60a5fa;
+    color: white;
+}
+
+.time-btn.active {
+    background: #2563eb;
+    color: white;
+    border-color: #2563eb;
+}
+
+@media (max-width: 700px) {
+    .dashboard-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
 /* Graph grid */
 .graph-grid {
     display: grid;
@@ -199,8 +246,15 @@ body {
 
 <main class="container">
 
-    <div class="section-title">
-        LIVE PC PERFORMANCE · LAST 60 SECONDS
+    <div class="sdashboard-header">
+        <div class="section-title" id="sectionTitle">
+            LIVE PC PERFORMANCE · LAST 60 SECONDS   
+    </div>
+
+    <div class="time-controls">
+        <button class="time-btn active" data-range="60">60s</button>
+        <button class="time-btn" data-range="300">5min</button>
+        <button class="time-btn" data-range="900">15min</button>
     </div>
 
     <div class="graph-grid" id="graphGrid"></div>
@@ -225,7 +279,8 @@ const FIREBASE_URL =
     "https://mkmkmkgo-edd3e-default-rtdb.asia-southeast1.firebasedatabase.app/Phub.json";
 
 const POLL_INTERVAL = 1000;
-const HISTORY_LENGTH = 60;
+const HISTORY_LENGTH = 900;
+let currentRange = 60;
 
 
 // ==========================================
@@ -472,39 +527,29 @@ function updateGraphs(data) {
     metrics.forEach(metric => {
 
         const key = metric.key;
-
         const value = Number(data[key]);
 
         // Ignore missing or invalid values
         if (!Number.isFinite(value)) return;
 
-        // Add latest reading
+        // Store latest reading
         history[key].push({
             time: timeLabel,
             value: value
         });
 
-        // Keep only the latest 60 readings
+        // Keep maximum 900 readings
         if (history[key].length > HISTORY_LENGTH) {
             history[key].shift();
         }
 
-        // Update latest value
+        // Update latest displayed value
         document.getElementById(`value-${key}`).textContent =
             value + " " + metric.unit;
 
-        // Update chart
-        const chart = charts[key];
-
-        chart.data.labels =
-            history[key].map(item => item.time);
-
-        chart.data.datasets[0].data =
-            history[key].map(item => item.value);
-
-        chart.update("none");
-
     });
+
+    refreshGraphs();
 }
 
 
@@ -559,6 +604,60 @@ async function fetchData() {
     }
 }
 
+function refreshGraphs() {
+
+    metrics.forEach(metric => {
+
+        const key = metric.key;
+
+        // Get readings based on selected time range
+        const selectedHistory =
+            history[key].slice(-currentRange);
+
+        const chart = charts[key];
+
+        chart.data.labels =
+            selectedHistory.map(item => item.time);
+
+        chart.data.datasets[0].data =
+            selectedHistory.map(item => item.value);
+
+        chart.update("none");
+
+    });
+
+    // Update heading
+    const rangeText = {
+        60: "60 SECONDS",
+        300: "5 MINUTES",
+        900: "15 MINUTES"
+    };
+
+    document.getElementById("sectionTitle").textContent =
+        "LIVE PC PERFORMANCE · LAST " + rangeText[currentRange];
+
+}
+
+document.querySelectorAll(".time-btn").forEach(button => {
+
+    button.addEventListener("click", () => {
+
+        // Change selected time range
+        currentRange = Number(button.dataset.range);
+
+        // Update active button
+        document.querySelectorAll(".time-btn").forEach(btn => {
+            btn.classList.remove("active");
+        });
+
+        button.classList.add("active");
+
+        // Refresh all graphs immediately
+        refreshGraphs();
+
+    });
+
+});
 
 // ==========================================
 // START MONITORING
